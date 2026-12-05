@@ -229,7 +229,8 @@ def editar_jogo(match_id):
             flash("Jogo corrigido.")
         return redirect(url_for("matches.detalhe", match_id=match_id))
 
-    return render_template("admin/editar_jogo.html", match=match, rows=rows)
+    effects = _match_overall_effect(db, match_id) if match["status"] == "confirmado" else []
+    return render_template("admin/editar_jogo.html", match=match, rows=rows, effects=effects)
 
 
 def _match_participant_ids(db, match_id):
@@ -240,18 +241,57 @@ def _notify_match_change(db, participant_ids, label, push_title, match_id):
     """Tells a match's players that an admin changed something about it
     (bell + push). The admin who made the change isn't notified about their
     own action. match_id is None when the match no longer exists, so the
-    notification isn't wiped by the ON DELETE CASCADE."""
+    notification isn't wiped by the ON DELETE CASCADE. label is a string, or
+    {user_id: string} when each player needs their own text."""
     admin_id = int(current_user.get_id())
     recipients = [uid for uid in participant_ids if uid != admin_id]
     if not recipients:
         return
+    text = lambda uid: label[uid] if isinstance(label, dict) else label
     db.executemany(
         "INSERT INTO notifications (user_id, kind, label, match_id) VALUES (?, 'reminder', ?, ?)",
-        [(uid, label, match_id) for uid in recipients],
+        [(uid, text(uid), match_id) for uid in recipients],
     )
     db.commit()
     for uid in recipients:
-        send_push_to_user(uid, push_title, label)
+        send_push_to_user(uid, push_title, text(uid))
+
+
+def _fmt_delta(value):
+    return f"{value:+.2f}".replace("-", "−")
+
+
+def _match_overall_effect(db, match_id):
+    """What a confirmed match did to each of its players' Overall, read from
+    overall_history (their Overall after it minus right before it — bonuses
+    included), and what their Overall becomes if that is taken back:
+    [{user_id, nickname, history_id, delta, current, restored}].
+
+    Taking it back is additive (current - delta, kept inside the 55-99
+    range). Exact unless the player has played since and crossed a
+    difficulty bracket in between — a difference of hundredths at most."""
+    effects = []
+    rows = db.execute(
+        """
+        SELECT oh.id, oh.user_id, oh.overall_after, u.nickname, u.overall
+        FROM overall_history oh JOIN users u ON u.id = oh.user_id
+        WHERE oh.match_id = ? ORDER BY oh.id
+        """,
+        (match_id,),
+    ).fetchall()
+    for r in rows:
+        prev = db.execute(
+            "SELECT overall_after FROM overall_history WHERE user_id = ? AND id < ? ORDER BY id DESC LIMIT 1",
+            (r["user_id"], r["id"]),
+        ).fetchone()
+        before = prev["overall_after"] if prev else overall_engine.OVERALL_START
+        delta = r["overall_after"] - before
+        restored = max(overall_engine.OVERALL_MIN, min(overall_engine.OVERALL_MAX, r["overall"] - delta))
+        effects.append({
+            "user_id": r["user_id"], "nickname": r["nickname"], "history_id": r["id"],
+            "delta": delta, "current": r["overall"], "restored": restored,
+        })
+    return effects
 
 
 def _confirmed_order(db):
@@ -352,21 +392,50 @@ def apagar_jogo(match_id):
 
     participant_ids = _match_participant_ids(db, match_id)
     confirmed = match["status"] == "confirmado"
+    revert = confirmed and request.form.get("revert_overall") == "1"
+    effects = _match_overall_effect(db, match_id) if revert else []
 
-    if confirmed:
-        # Nobody's Overall changes: users.overall is left alone and, unlike a
-        # stats correction, nothing is replayed (so manual adjustments survive).
-        # The history rows stay too — they just stop pointing at the match, like
-        # a manual adjustment — so each player's chart and last-change figure
-        # keep adding up to the Overall they have right now. Without this the
-        # ON DELETE CASCADE below would drop them.
+    if revert:
+        # Take back what the match did to its players' Overall — and only that:
+        # nothing is replayed, so nobody else's Overall (nor any manual
+        # adjustment) is touched. The player's later history points and their
+        # current Overall all move by the same amount, so the chart and the
+        # number they see keep adding up; the match's own point disappears.
+        for e in effects:
+            db.execute(
+                """
+                UPDATE overall_history SET overall_after = MAX(?, MIN(?, overall_after - ?))
+                WHERE user_id = ? AND id > ?
+                """,
+                (overall_engine.OVERALL_MIN, overall_engine.OVERALL_MAX, e["delta"], e["user_id"], e["history_id"]),
+            )
+            db.execute("UPDATE users SET overall = ? WHERE id = ?", (e["restored"], e["user_id"]))
+            db.execute("DELETE FROM overall_history WHERE id = ?", (e["history_id"],))
+    elif confirmed:
+        # Keep every Overall exactly as it is. The history rows stay too — they
+        # just stop pointing at the match, like a manual adjustment — so each
+        # player's chart and last-change figure keep adding up to the Overall
+        # they have right now. Without this the ON DELETE CASCADE below would
+        # drop them.
         db.execute("UPDATE overall_history SET match_id = NULL WHERE match_id = ?", (match_id,))
 
     # match_stats, comments and notifications go with it (ON DELETE CASCADE).
     db.execute("DELETE FROM matches WHERE id = ?", (match_id,))
     db.commit()
 
-    if confirmed:
+    if revert:
+        label = {
+            e["user_id"]: (
+                f"{current_user.nickname} (admin) apagou o jogo de {match['match_date']}. "
+                f"O teu Overall foi ajustado: {_fmt_delta(-e['delta'])} ({e['current']:.2f} → {e['restored']:.2f})."
+            )
+            for e in effects
+        }
+        for uid in participant_ids:  # players without an Overall row for it (shouldn't happen)
+            label.setdefault(uid, f"{current_user.nickname} (admin) apagou o jogo de {match['match_date']}.")
+        summary = "; ".join(f"{e['nickname']} {e['current']:.2f} → {e['restored']:.2f}" for e in effects)
+        flash(f"Jogo de {match['match_date']} apagado e o seu efeito no Overall revertido ({summary}). O Overall dos restantes ficou como estava.")
+    elif confirmed:
         label = f"{current_user.nickname} (admin) apagou o jogo de {match['match_date']}. O Overall não foi alterado."
         flash(f"Jogo de {match['match_date']} apagado. O Overall de todos ficou exatamente como estava.")
     else:

@@ -88,12 +88,28 @@
   {% else %}
   <form method="POST" action="{{ url_for('admin.apagar_jogo', match_id=match.id) }}" class="surface rounded-2xl p-4"
         style="border-color:rgba(255,107,107,0.3);"
-        onsubmit="return confirm('Apagar este jogo CONFIRMADO? O Overall de todos fica exatamente como está (nada é recalculado), mas o jogo, as stats e os comentários desaparecem e deixa de contar para recordes, conquistas e históricos. Não há como desfazer.');">
+        onsubmit="return confirm(this.revert_overall && this.revert_overall.checked
+          ? 'Apagar este jogo CONFIRMADO e reverter o que ele deu ao Overall (valores acima)? O Overall dos restantes não muda. Não há como desfazer.'
+          : 'Apagar este jogo CONFIRMADO mantendo o Overall de todos exatamente como está? Não há como desfazer.');">
     <div class="text-xs" style="color:var(--text-muted)">
-      O <strong>Overall de todos os jogadores fica exatamente como está</strong> — não é recalculado nada, por isso os ajustes manuais mantêm-se.
-      O que este jogo deu (ou tirou) aos jogadores nele fica no número deles; a partir daqui o jogo deixa de contar para recordes, conquistas, estatísticas e históricos.
-      Apaga também as stats e os comentários.
+      Nada é recalculado, por isso o Overall de quem não jogou este jogo — e os ajustes manuais — ficam como estão.
+      O jogo deixa de contar para recordes, conquistas, estatísticas e históricos. Apaga também as stats e os comentários.
     </div>
+    {% if effects %}
+    <label class="flex items-start gap-2.5 mt-3 text-sm" style="cursor:pointer">
+      <input type="checkbox" name="revert_overall" value="1" checked class="mt-1">
+      <span><strong>Reverter o que este jogo deu ao Overall</strong> de quem jogou. Se desmarcares, o Overall de todos fica exatamente como está.</span>
+    </label>
+    <div class="mt-2.5 flex flex-col gap-1">
+      {% for e in effects %}
+      <div class="flex items-center justify-between text-xs tabular" style="color:var(--text-muted)">
+        <span>{{ e.nickname }}</span>
+        <span>{{ '%.2f'|format(e.current) }} → <strong style="color:var(--text-primary)">{{ '%.2f'|format(e.restored) }}</strong>
+          <span style="color:{{ 'var(--accent-danger)' if e.delta > 0 else 'var(--accent-turf)' }}">({{ '%+.2f'|format(-e.delta) }})</span></span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
     <button type="submit" class="btn-danger w-full py-2.5 rounded-xl text-sm mt-3">🗑 Apagar jogo confirmado</button>
   </form>
   {% endif %}
