@@ -38,7 +38,7 @@
   {% endif %}
 </div>
 
-<form method="POST" class="px-5 pt-5 flex flex-col gap-4 {{ 'pb-4' if match.status == 'pendente' else 'pb-10' }}">
+<form method="POST" class="px-5 pt-5 flex flex-col gap-4 pb-4">
   {% for r in rows %}
   <div class="surface rounded-2xl p-4 flex flex-col gap-3">
     <div class="font-600 text-sm">{{ r.nickname }} · Equipa {{ r.team }}</div>
@@ -76,16 +76,27 @@
   <button type="submit" class="btn-primary py-3.5 rounded-xl text-sm tracking-wide">Guardar correção</button>
 </form>
 
-{% if match.status == 'pendente' %}
 <div class="px-5 pb-10">
   <div class="eyebrow mb-2" style="color:var(--accent-danger)">Zona de perigo</div>
+  {% if match.status == 'pendente' %}
   <form method="POST" action="{{ url_for('admin.apagar_jogo', match_id=match.id) }}" class="surface rounded-2xl p-4"
         style="border-color:rgba(255,107,107,0.3);"
         onsubmit="return confirm('Apagar este jogo pendente? Apaga também as stats e comentários dele. Não há como desfazer.');">
-    <div class="text-xs" style="color:var(--text-muted)">Só jogos pendentes podem ser apagados. Apaga também as stats preenchidas e os comentários deste jogo.</div>
+    <div class="text-xs" style="color:var(--text-muted)">Apaga também as stats preenchidas e os comentários deste jogo. Ainda não contou para o Overall de ninguém.</div>
     <button type="submit" class="btn-danger w-full py-2.5 rounded-xl text-sm mt-3">🗑 Apagar jogo pendente</button>
   </form>
+  {% else %}
+  <form method="POST" action="{{ url_for('admin.apagar_jogo', match_id=match.id) }}" class="surface rounded-2xl p-4"
+        style="border-color:rgba(255,107,107,0.3);"
+        onsubmit="return confirm('Apagar este jogo CONFIRMADO? O Overall de todos fica exatamente como está (nada é recalculado), mas o jogo, as stats e os comentários desaparecem e deixa de contar para recordes, conquistas e históricos. Não há como desfazer.');">
+    <div class="text-xs" style="color:var(--text-muted)">
+      O <strong>Overall de todos os jogadores fica exatamente como está</strong> — não é recalculado nada, por isso os ajustes manuais mantêm-se.
+      O que este jogo deu (ou tirou) aos jogadores nele fica no número deles; a partir daqui o jogo deixa de contar para recordes, conquistas, estatísticas e históricos.
+      Apaga também as stats e os comentários.
+    </div>
+    <button type="submit" class="btn-danger w-full py-2.5 rounded-xl text-sm mt-3">🗑 Apagar jogo confirmado</button>
+  </form>
+  {% endif %}
 </div>
-{% endif %}
 
 {% endblock %}

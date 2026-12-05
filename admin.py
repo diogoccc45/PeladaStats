@@ -350,23 +350,29 @@ def apagar_jogo(match_id):
     if match is None:
         abort(404)
 
-    # Same rule as the creator's delete: confirmed matches have already fed
-    # the Overall engine and are never deletable this way.
-    if match["status"] != "pendente":
-        flash("Só é possível apagar jogos pendentes — este já está confirmado.")
-        return redirect(url_for("matches.detalhe", match_id=match_id))
-
     participant_ids = _match_participant_ids(db, match_id)
+    confirmed = match["status"] == "confirmado"
+
+    if confirmed:
+        # Nobody's Overall changes: users.overall is left alone and, unlike a
+        # stats correction, nothing is replayed (so manual adjustments survive).
+        # The history rows stay too — they just stop pointing at the match, like
+        # a manual adjustment — so each player's chart and last-change figure
+        # keep adding up to the Overall they have right now. Without this the
+        # ON DELETE CASCADE below would drop them.
+        db.execute("UPDATE overall_history SET match_id = NULL WHERE match_id = ?", (match_id,))
 
     # match_stats, comments and notifications go with it (ON DELETE CASCADE).
     db.execute("DELETE FROM matches WHERE id = ?", (match_id,))
     db.commit()
-    _notify_match_change(
-        db, participant_ids,
-        f"{current_user.nickname} (admin) apagou o jogo pendente de {match['match_date']}",
-        "🗑 Jogo apagado", None,
-    )
-    flash(f"Jogo de {match['match_date']} apagado.")
+
+    if confirmed:
+        label = f"{current_user.nickname} (admin) apagou o jogo de {match['match_date']}. O Overall não foi alterado."
+        flash(f"Jogo de {match['match_date']} apagado. O Overall de todos ficou exatamente como estava.")
+    else:
+        label = f"{current_user.nickname} (admin) apagou o jogo pendente de {match['match_date']}"
+        flash(f"Jogo de {match['match_date']} apagado.")
+    _notify_match_change(db, participant_ids, label, "🗑 Jogo apagado", None)
     return redirect(url_for("admin.painel"))
 
 
