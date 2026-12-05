@@ -82,10 +82,10 @@ def home():
 
     players_sorted = sorted(players, key=lambda p: p["overall_raw"], reverse=True)
     top = players_sorted[0] if players_sorted else None
-    # Podium: top 3 by Overall, only once at least 3 players have played
-    # (with fewer, the "Nº1" card already says it all).
+    # Podium: the top 3 by Overall among players who have played (fewer
+    # columns while the group is still small; nothing before the first game).
     played = [p for p in players_sorted if p["games"] > 0]
-    podium = played[:3] if len(played) >= 3 else []
+    podium = played[:3]
 
     return render_template(
         "dashboard.html",

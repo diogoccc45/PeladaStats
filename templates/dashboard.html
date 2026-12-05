@@ -19,50 +19,11 @@
 </div>
 {% endif %}
 
-{% if top %}
-<div class="px-5 {{ 'pt-4' if (pending_mine > 0 or pending_total > 0) else 'pt-5' }}">
-  <div class="eyebrow mb-2">Nº1 do momento</div>
-  <div class="hero-card rounded-2xl p-5">
-    <div class="flex items-start justify-between relative z-10">
-      <div>
-        <div class="ovr-badge font-display font-700 text-5xl leading-none" style="color:var(--accent-turf)">{{ top.overall }}</div>
-        <div class="eyebrow mt-1">Overall {% if top.trend_display %}<span class="trend {{ top.trend_class }}">{{ top.trend_display }}</span>{% endif %}</div>
-      </div>
-      <div class="w-16 h-16 rounded-xl flex items-center justify-center font-display font-700 text-xl portrait-slot" {% if top.photo %}style="background-image:url('{{ top.photo }}')"{% endif %}>
-        {% if not top.photo %}{{ top.initials }}{% endif %}
-      </div>
-    </div>
-    <div class="relative z-10 mt-4">
-      <div class="font-display font-700 text-2xl">{{ top.name }}</div>
-      <div class="text-xs mt-1" style="color:var(--text-muted)">{{ top.form_emoji }} {{ top.form_label }}</div>
-    </div>
-    <div class="relative z-10 grid grid-cols-4 gap-2 mt-4 pt-4" style="border-top:1px solid var(--border-glass);">
-      <div class="text-center">
-        <div class="font-display font-700 tabular text-lg">{{ top.goals }}</div>
-        <div class="eyebrow">Golos</div>
-      </div>
-      <div class="text-center">
-        <div class="font-display font-700 tabular text-lg">{{ top.assists }}</div>
-        <div class="eyebrow">Assist.</div>
-      </div>
-      <div class="text-center">
-        <div class="font-display font-700 tabular text-lg" style="color:var(--accent-gold)">{{ top.mvp }}</div>
-        <div class="eyebrow">MVP</div>
-      </div>
-      <div class="text-center">
-        <div class="font-display font-700 tabular text-lg">{{ top.wins }}/{{ top.games }}</div>
-        <div class="eyebrow">V / Jogos</div>
-      </div>
-    </div>
-  </div>
-</div>
-{% endif %}
-
 {% if podium %}
-<div class="px-5 pt-6">
+<div class="px-5 {{ 'pt-4' if (pending_mine > 0 or pending_total > 0) else 'pt-5' }}">
   <div class="eyebrow mb-2">Pódio</div>
   <div class="podium">
-    {% for idx in [1, 0, 2] %}
+    {% for idx in [1, 0, 2] if idx < podium|length %}
     {% set p = podium[idx] %}
     <a href="{{ url_for('profile.other', user_id=p.id) }}" class="podium-col podium-{{ idx + 1 }}">
       {% if idx == 0 %}<div class="podium-crown">👑</div>{% endif %}
