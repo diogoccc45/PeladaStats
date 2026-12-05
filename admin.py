@@ -156,9 +156,16 @@ def editar_jogador(user_id):
     return render_template("admin/editar_jogador.html", user=user)
 
 
-@bp.route("/jogo/<int:match_id>/editar", methods=["GET", "POST"])
+@bp.route("/jogo/<int:match_id>/editar")
 @login_required
 def editar_jogo(match_id):
+    """Admin page for one match: date, location and delete live here. Stats
+    are deliberately NOT editable: correcting a confirmed match meant
+    replaying the whole Overall history (wiping manual adjustments), and
+    saving it on a pending match marked every player as submitted without
+    confirming it. Players fix their own stats while a match is pending; a
+    confirmed match with wrong stats is deleted (optionally reverting its
+    Overall effect) and created again."""
     _require_admin()
     db = get_db()
     match = db.execute("SELECT * FROM matches WHERE id = ?", (match_id,)).fetchone()
@@ -170,65 +177,10 @@ def editar_jogo(match_id):
         SELECT ms.*, u.nickname
         FROM match_stats ms JOIN users u ON u.id = ms.user_id
         WHERE ms.match_id = ?
+        ORDER BY ms.team, u.nickname
         """,
         (match_id,),
     ).fetchall()
-    participant_ids = {r["user_id"] for r in rows}
-
-    if request.method == "POST":
-        form = request.form
-        erros = []
-        updates = []
-        for r in rows:
-            uid = r["user_id"]
-            try:
-                goals = int(form.get(f"goals_{uid}", 0))
-                assists = int(form.get(f"assists_{uid}", 0))
-                if goals < 0 or assists < 0:
-                    raise ValueError
-            except ValueError:
-                erros.append(f"Golos/assistências inválidos para {r['nickname']}.")
-                continue
-
-            mvp_raw = form.get(f"mvp_{uid}", "")
-            mvp_vote_for = int(mvp_raw) if mvp_raw else None
-            if mvp_vote_for == uid:
-                erros.append(f"{r['nickname']} não pode votar em si próprio para MVP.")
-            elif mvp_vote_for is not None and mvp_vote_for not in participant_ids:
-                erros.append(f"Voto de MVP inválido para {r['nickname']}.")
-
-            golo_raw = form.get(f"golo_{uid}", "")
-            golo_vote_for = int(golo_raw) if golo_raw else None
-            if golo_vote_for == uid:
-                erros.append(f"{r['nickname']} não pode votar em si próprio para Golo da Jornada.")
-            elif golo_vote_for is not None and golo_vote_for not in participant_ids:
-                erros.append(f"Voto de Golo da Jornada inválido para {r['nickname']}.")
-
-            updates.append((goals, assists, mvp_vote_for, golo_vote_for, uid))
-
-        if erros:
-            for erro in erros:
-                flash(erro)
-            return redirect(url_for("admin.editar_jogo", match_id=match_id))
-
-        for goals, assists, mvp_vote_for, golo_vote_for, uid in updates:
-            db.execute(
-                """
-                UPDATE match_stats
-                SET goals = ?, assists = ?, mvp_vote_for = ?, goal_of_match_vote_for = ?, submitted = 1
-                WHERE match_id = ? AND user_id = ?
-                """,
-                (goals, assists, mvp_vote_for, golo_vote_for, match_id, uid),
-            )
-        db.commit()
-
-        if match["status"] == "confirmado":
-            stats_mod.recompute_all_overall(db)
-            flash("Jogo corrigido — o Overall de todos os jogadores foi recalculado do zero para refletir a correção.")
-        else:
-            flash("Jogo corrigido.")
-        return redirect(url_for("matches.detalhe", match_id=match_id))
-
     effects = _match_overall_effect(db, match_id) if match["status"] == "confirmado" else []
     return render_template("admin/editar_jogo.html", match=match, rows=rows, effects=effects)
 
@@ -343,13 +295,9 @@ def alterar_data(match_id):
 
     message = f"Data do jogo alterada de {old_date} para {new_date}."
     if match["status"] == "confirmado" and _confirmed_order(db) != order_before:
-        # The replay orders by (date, id), so moving a confirmed match past
-        # another one changes the order Overall *would* be rebuilt in. We do
-        # NOT recompute here: that would wipe manual Overall adjustments.
-        message += (
-            " A ordem dos jogos confirmados mudou — o Overall guardado não foi mexido "
-            "(só é recalculado quando corrigires as stats de um jogo confirmado)."
-        )
+        # The Overall is never recomputed from here (that would wipe manual
+        # adjustments), so just say that the stored values were left alone.
+        message += " A ordem dos jogos confirmados mudou — o Overall guardado não foi mexido."
     flash(message)
     return redirect(url_for("admin.editar_jogo", match_id=match_id))
 

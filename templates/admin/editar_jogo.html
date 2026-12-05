@@ -27,54 +27,29 @@
         <button type="submit" class="btn-secondary text-xs px-3.5 py-3 rounded-lg">Guardar local</button>
       </div>
     </form>
-    {% if match.status == 'confirmado' %}
-    <div class="text-xs" style="color:var(--text-muted)">Data e local só mudam esses campos — não recalculam o Overall.</div>
-    {% endif %}
+    <div class="text-xs" style="color:var(--text-muted)">Data e local só mudam esses campos — não mexem no Overall.</div>
   </div>
-  {% if match.status == 'confirmado' %}
-  <div class="flash rounded-xl px-4 py-3 mt-3">
-    Este jogo já está confirmado — ao guardares a correção das stats (em baixo), o Overall de <strong>todos os jogadores</strong> é recalculado do zero a partir do histórico completo, para que a correção fique refletida em toda a parte (não só neste jogo).
-  </div>
-  {% endif %}
 </div>
 
-<form method="POST" class="px-5 pt-5 flex flex-col gap-4 pb-4">
-  {% for r in rows %}
-  <div class="surface rounded-2xl p-4 flex flex-col gap-3">
-    <div class="font-600 text-sm">{{ r.nickname }} · Equipa {{ r.team }}</div>
-    <div class="grid grid-cols-2 gap-3">
-      <div>
-        <label class="field-label">⚽ Golos</label>
-        <input type="number" min="0" name="goals_{{ r.user_id }}" value="{{ r.goals }}" class="w-full mt-1.5 px-3.5 py-3 rounded-xl text-sm">
-      </div>
-      <div>
-        <label class="field-label">🎯 Assistências</label>
-        <input type="number" min="0" name="assists_{{ r.user_id }}" value="{{ r.assists }}" class="w-full mt-1.5 px-3.5 py-3 rounded-xl text-sm">
-      </div>
+<div class="px-5 pt-5 pb-5">
+  <div class="eyebrow mb-2">Stats registadas</div>
+  <div class="surface rounded-xl p-4 flex flex-col gap-2.5">
+    {% for r in rows %}
+    <div class="flex items-center justify-between text-sm">
+      <span class="font-600">{{ r.nickname }} <span style="color:var(--text-muted)" class="font-400">· Equipa {{ r.team }}</span></span>
+      {% if r.submitted %}
+      <span class="tabular" style="color:var(--text-muted)">⚽ {{ r.goals }} · 🎯 {{ r.assists }}</span>
+      {% else %}
+      <span class="text-xs" style="color:var(--text-muted)">ainda não preencheu</span>
+      {% endif %}
     </div>
-    <div>
-      <label class="field-label">⭐ Voto de MVP</label>
-      <select name="mvp_{{ r.user_id }}" class="w-full mt-1.5 px-3.5 py-3 rounded-xl text-sm">
-        <option value="">— sem voto —</option>
-        {% for o in rows if o.user_id != r.user_id %}
-        <option value="{{ o.user_id }}" {{ 'selected' if r.mvp_vote_for == o.user_id }}>{{ o.nickname }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <div>
-      <label class="field-label">🎯 Golo da Jornada</label>
-      <select name="golo_{{ r.user_id }}" class="w-full mt-1.5 px-3.5 py-3 rounded-xl text-sm">
-        <option value="">— sem voto —</option>
-        {% for o in rows if o.user_id != r.user_id %}
-        <option value="{{ o.user_id }}" {{ 'selected' if r.goal_of_match_vote_for == o.user_id }}>{{ o.nickname }}</option>
-        {% endfor %}
-      </select>
+    {% endfor %}
+    <div class="text-xs pt-1" style="color:var(--text-muted)">
+      As stats não se editam aqui: enquanto o jogo está pendente, cada jogador corrige as suas na página do jogo.
+      {% if match.status == 'confirmado' %}Para corrigir um jogo já confirmado, apaga-o (em baixo, com a opção de reverter o Overall) e cria-o de novo.{% endif %}
     </div>
   </div>
-  {% endfor %}
-
-  <button type="submit" class="btn-primary py-3.5 rounded-xl text-sm tracking-wide">Guardar correção</button>
-</form>
+</div>
 
 <div class="px-5 pb-10">
   <div class="eyebrow mb-2" style="color:var(--accent-danger)">Zona de perigo</div>
